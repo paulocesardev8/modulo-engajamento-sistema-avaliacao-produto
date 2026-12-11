@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Product Review & Engagement Platform
 
-## Getting Started
+A full-stack web app where users sign up, browse products and leave reviews. Every new review triggers an **n8n** automation, and an **AI agent (Mastra + OpenAI)** summarizes what customers are saying about each product.
 
-First, run the development server:
+> Built with Next.js 16 (App Router), tRPC, Supabase (PostgreSQL) and n8n.
+
+## Features
+
+- **Authentication**: sign-up / sign-in with salted password hashes and signed session tokens (`jose`).
+- **Product catalog**: product list and product detail pages with loading and not-found states.
+- **Reviews**: users rate and comment on products; data is validated end-to-end with Zod.
+- **AI review summary**: a Mastra agent (`gpt-4o-mini`) turns all reviews of a product into a short summary shown on the product page.
+- **Automations (n8n)**:
+  - `nova-avaliacao`: webhook fired on every new review, branching on low scores (≤ 2) so negative feedback can be handled separately.
+  - `ofertas-amazon`: scheduled workflow that scrapes an offers page and registers the products through the app's REST API.
+- **Type-safe API**: tRPC routers for the UI, plus REST endpoints under `/api/v1` for external integrations.
+
+## Tech stack
+
+| Layer | Tools |
+|---|---|
+| Front-end | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, React Hook Form, TanStack Query |
+| Back-end | Next.js route handlers, tRPC 11, Zod, bcryptjs, jose |
+| Data | Supabase (PostgreSQL) with SQL migrations and seed |
+| AI | Mastra, OpenAI |
+| Automation | n8n |
+| Tooling | TypeScript, Biome, Bun |
+
+## Project structure
+
+```
+app/
+  (platform)/        # product list and product detail pages
+  auth/              # sign-in / sign-up screens
+  api/trpc/          # tRPC handler
+  api/v1/            # REST endpoints (products, feedbacks, auth)
+server/trpc/         # tRPC routers
+lib/
+  ai/                # Mastra review-summary agent
+  integrations/      # n8n webhook client
+  supabase/          # database client
+supabase/migrations/ # accounts, products, product feedbacks
+n8n/workflows/       # exported n8n workflows
+docs/, specs/        # architecture notes and feature specs
+```
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
+bun install
+cp .env.example .env.local   # fill in Supabase, session secret and OpenAI key
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Purpose |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Database access (server-side) |
+| `SESSION_SECRET` | Signs session tokens (32+ random characters) |
+| `OPENAI_API_KEY` | AI review summary (optional: without it the summary is hidden) |
+| `N8N_FEEDBACK_WEBHOOK_URL` | n8n webhook notified on each new review (optional) |
 
-## Learn More
+### Database
 
-To learn more about Next.js, take a look at the following resources:
+Run the SQL files in `supabase/migrations/` in order (Supabase SQL Editor or CLI), then the seed in `supabase/seed/`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### n8n
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Import the JSON files from `n8n/workflows/` into your n8n instance, activate them and set `N8N_FEEDBACK_WEBHOOK_URL` to the production URL of the webhook node.
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command | Description |
+|---|---|
+| `bun dev` | Start the dev server |
+| `bun run build` | Production build |
+| `bun run lint` | Lint with Biome |
+| `bun run format` | Format with Biome |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Author
+
+**Paulo Cesar**, Front-end Developer & Growth Engineer · [LinkedIn](https://www.linkedin.com/in/paulo-cesar-techmkt/) · [Portfolio](https://portfolio-paulo-nine.vercel.app/)
