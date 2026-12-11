@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import {
+	AiSummaryCard,
+	AiSummarySkeleton,
+} from "@/components/feedback/ai-summary-card";
 import { FeedbackForm } from "@/components/feedback/feedback-form";
 import { FeedbackList } from "@/components/feedback/feedback-list";
 import {
@@ -28,7 +32,7 @@ export async function generateMetadata({
 }
 
 /**
- * Detalhes do produto (público): produto → avaliações → formulário.
+ * Detalhes do produto (público): produto → resumo por IA → avaliações → formulário.
  * `params` é runtime data (sem generateStaticParams): o `loading.tsx` é o fallback da página.
  * Só o bloco de avaliação lê a sessão, atrás do próprio <Suspense>.
  */
@@ -42,6 +46,10 @@ export default async function ProductPage({
 	return (
 		<div className="space-y-16 sm:space-y-20">
 			<ProductHero product={product} />
+
+			<Suspense fallback={<AiSummarySkeleton />}>
+				<AiSummaryCard productId={product.id} />
+			</Suspense>
 
 			<section aria-labelledby="feedbacks-heading" className="space-y-8">
 				<header className="space-y-2">

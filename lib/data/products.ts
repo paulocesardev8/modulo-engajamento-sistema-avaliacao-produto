@@ -149,6 +149,24 @@ export async function getFirstProductsPage(): Promise<
 	};
 }
 
+/** Produto já cadastrado com este link externo, ou `null`. Lança erro em falha do banco. */
+export async function findProductByExternalLink(
+	externalLink: string,
+): Promise<Product | null> {
+	const supabase = createSupabaseAdmin();
+	const { data, error } = await supabase
+		.from("products")
+		.select(PUBLIC_COLUMNS)
+		.eq("external_link", externalLink)
+		.limit(1)
+		.maybeSingle();
+
+	if (error) {
+		throw new Error(`[products] falha ao buscar por link: ${error.message}`);
+	}
+	return data ? toProduct(data as ProductRow) : null;
+}
+
 /** Insere um produto (id nanoid gerado pelo chamador) e retorna o registro público. */
 export async function insertProduct(
 	id: string,

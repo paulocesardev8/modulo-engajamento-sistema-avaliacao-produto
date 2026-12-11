@@ -1,6 +1,7 @@
 import "server-only";
 
 import { jwtVerify, SignJWT } from "jose";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 /**
@@ -52,6 +53,11 @@ export async function getSessionAccountId(): Promise<string | null> {
 	const cookieStore = await cookies();
 	const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 	if (!token) return null;
+
+	// jwtVerify lê o relógio (`new Date()`) para checar a expiração. Com Cache
+	// Components o prerender pode já ter os cookies: `io()` adia a leitura para a
+	// request (em Route Handlers resolve na hora).
+	await io();
 
 	try {
 		const { payload } = await jwtVerify(token, getSecretKey(), {

@@ -12,26 +12,34 @@ const httpUrl = (message: string) =>
 		.pipe(z.url({ protocol: /^https?$/, message }));
 
 /**
- * Body do POST /api/v1/products (inserção manual de produtos).
- * Campos em snake_case, espelhando as colunas da tabela `products`.
+ * Body do POST /api/v1/products: { name, link, image?, description? }.
+ * A saída já vem com os nomes das colunas da tabela `products`
+ * (link → external_link, image → image_url).
  */
-export const createProductSchema = z.object({
-	name: z
-		.string()
-		.trim()
-		.min(1, "Informe o nome do produto")
-		.max(120, "Nome muito longo (máx. 120 caracteres)"),
-	description: z
-		.string()
-		.trim()
-		.max(1000, "Descrição muito longa (máx. 1000 caracteres)")
-		.optional()
-		.transform((value) => (value ? value : undefined)),
-	external_link: httpUrl("Informe um link externo http(s) válido"),
-	image_url: httpUrl("Informe uma URL de imagem http(s) válida").optional(),
-});
+export const createProductSchema = z
+	.object({
+		name: z
+			.string()
+			.trim()
+			.min(1, "Informe o nome do produto")
+			.max(120, "Nome muito longo (máx. 120 caracteres)"),
+		link: httpUrl("Informe um link http(s) válido"),
+		image: httpUrl("Informe uma URL de imagem http(s) válida").optional(),
+		description: z
+			.string()
+			.trim()
+			.max(1000, "Descrição muito longa (máx. 1000 caracteres)")
+			.optional()
+			.transform((value) => (value ? value : undefined)),
+	})
+	.transform(({ name, link, image, description }) => ({
+		name,
+		description,
+		external_link: link,
+		image_url: image,
+	}));
 
-export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type CreateProductInput = z.output<typeof createProductSchema>;
 
 /** Query string do GET /api/v1/products. */
 export const listProductsQuerySchema = z.object({

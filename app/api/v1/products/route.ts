@@ -1,9 +1,9 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { nanoid } from "nanoid";
 import { revalidateTag } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import {
 	decodeCursor,
+	findProductByExternalLink,
 	insertProduct,
 	listProducts,
 	PRODUCTS_CACHE_TAG,
@@ -52,25 +52,13 @@ export async function GET(request: NextRequest) {
 	}
 }
 
-/** Compara a chave em tempo constante (hash para igualar os tamanhos). */
-function isValidAdminKey(received: string | null): boolean {
-	const expected = process.env.ADMIN_API_KEY;
-	if (!expected || !received) return false;
-	const a = createHash("sha256").update(received).digest();
-	const b = createHash("sha256").update(expected).digest();
-	return timingSafeEqual(a, b);
-}
-
 /**
- * POST /api/v1/products — inserção manual de produtos.
- * Protegido pelo header `x-admin-key` (= ADMIN_API_KEY).
- * Body JSON: { name, external_link, description?, image_url? }. 201 → { product }.
+ * POST /api/v1/products — cadastro de produtos.
+ * Público: sem autenticação, por decisão do projeto (recebe dados do n8n).
+ * Body JSON: { name, link, image?, description? }.
+ * 201 → { product, created: true }; link já cadastrado → 200 { product, created: false }.
  */
 export async function POST(request: NextRequest) {
-	if (!isValidAdminKey(request.headers.get("x-admin-key"))) {
-		return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-	}
-
 	let body: unknown;
 	try {
 		body = await request.json();
@@ -93,11 +81,20 @@ export async function POST(request: NextRequest) {
 	}
 
 	try {
+		// Mesmo link já cadastrado: não duplica (o n8n reenvia a lista toda a cada execução)
+		const existing = await findProductByExternalLink(parsed.data.external_link);
+		if (existing) {
+			return NextResponse.json(
+				{ product: existing, created: false },
+				{ status: 200 },
+			);
+		}
+
 		const product = await insertProduct(nanoid(), parsed.data);
 		// Route Handler não tem updateTag: expira já, para o produto aparecer
 		// no topo da home na próxima visita (leitura bloqueante, sem stale).
 		revalidateTag(PRODUCTS_CACHE_TAG, { expire: 0 });
-		return NextResponse.json({ product }, { status: 201 });
+		return NextResponse.json({ product, created: true }, { status: 201 });
 	} catch (error) {
 		console.error("[products] erro ao inserir:", error);
 		return NextResponse.json(

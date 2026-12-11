@@ -1,8 +1,11 @@
 import { nanoid } from "nanoid";
-import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { aiSummaryTag } from "@/lib/data/ai-summary";
 import { insertFeedback, toFeedback } from "@/lib/data/feedbacks";
-import { getProductById } from "@/lib/data/product-detail";
+import { getProductById, type ProductDetail } from "@/lib/data/product-detail";
+import { notifyFeedbackCreated } from "@/lib/integrations/n8n";
 import { createFeedbackSchema } from "@/lib/validations/feedback";
 
 /**
@@ -48,14 +51,16 @@ export async function POST(
 
 	// 4. Produto precisa existir
 	const { id: productId } = await ctx.params;
+	let product: ProductDetail;
 	try {
-		const product = await getProductById(productId);
-		if (!product) {
+		const found = await getProductById(productId);
+		if (!found) {
 			return NextResponse.json(
 				{ error: "Produto não encontrado" },
 				{ status: 404 },
 			);
 		}
+		product = found;
 	} catch (error) {
 		console.error("[feedbacks] erro ao buscar produto:", error);
 		return NextResponse.json(
@@ -88,6 +93,23 @@ export async function POST(
 		);
 	}
 
-	// 6. Sucesso
-	return NextResponse.json({ feedback: toFeedback(data) }, { status: 201 });
+	// 6. Sucesso; o n8n é avisado depois da resposta, sem atrasar quem avaliou
+	const feedback = toFeedback(data);
+	// Resumo de IA fica velho: a próxima visita vê o antigo e dispara um novo
+	revalidateTag(aiSummaryTag(productId), "max");
+	after(() =>
+		notifyFeedbackCreated({
+			event: "feedback.created",
+			feedback: {
+				id: feedback.id,
+				score: feedback.score,
+				comment: feedback.comment,
+				createdAt: feedback.createdAt,
+			},
+			product: { id: product.id, name: product.name },
+			author: feedback.author,
+		}),
+	);
+
+	return NextResponse.json({ feedback }, { status: 201 });
 }
